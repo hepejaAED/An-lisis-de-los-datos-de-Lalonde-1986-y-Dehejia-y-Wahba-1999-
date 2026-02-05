@@ -1,0 +1,188 @@
+---
+title: "Actividad: Análisis de los datos de Lalonde (1986) y Dehejia y Wahba (1999)"
+author: "Javier Herrero Pérez"
+date: "2026-02-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Cargar datos
+
+```{r,echo=False}
+# librerías
+library(tidyverse)
+```
+
+
+```{r}
+load(url("https://juandmontoro.github.io/icml/data/jtrain3.Rdata"))
+head(jtrain3)
+```
+
+
+
+
+
+```{r}
+DIM<-mean(jtrain3$re78[jtrain3$train == 1]) - mean(jtrain3$re78[jtrain3$train == 0])
+jtrain3 %>% group_by(train) %>% summarise(n = n(),mean_age = mean(age),mean_educ = mean(educ),prop_married = sum(married)/n,prop_black = sum(black)/n,prop_hisp = sum(hisp)/n,mean_re74 = mean(re74),mean_re75 = mean(re75),mean_re78 = mean(re78))
+```
+
+Se observa que hay un desbalance importante entre los grupos. El grupo de control cuenta con 2490 datos, mientras que para el tratado solo tiene 185. Los individuos tratados son significativamente más jovenes que los controles. En cuanto a la raza, dentro del grupo tratado, un $84%$ son personas afroamericanas mientras que para el grupo de control hay un $25%$, lo cuál puede llevar a un desbalance ya que se pueden considerar personas más propensas a estar en situación vulnerable en esa época. Si se comparan los sueldos medios para el grupo tratado en el año 74 al 78, se observa un incremento de casi el triple en el sueldo, también se observa una gran diferencia de sueldo entre los grupos, obteniendo una diferencia de medias (DIM) de `r DIM`. Este es un valor negativo enorme, obviamente el programa de formación no hizo que la gente perdiera dinero, dando a entender que el problema está sesgado ya que se está comparando población general con personas necesitadas que entran dentro de un grupo de exclusión o ayuda.
+
+
+```{r}
+# Comparación visual de ingresos previos
+ggplot(jtrain3, aes(x = re78, fill = factor(train))) + geom_density(alpha = 0.5) + labs(title = "Distribución de Ingresos en 1978", x = "Ingresos 1978", fill = "Tratamiento") + theme_minimal()
+```
+Se observa en esta figura una distribución muy picuda centrada en un valor bajo de ingreso para el grupo 1, mientras que para el grupo 0 esta distribución tiene un valor medio más alto.
+
+
+```{r}
+ggplot(jtrain3, aes(x = age, fill = factor(train))) + geom_density(alpha = 0.5) + labs(title = "Distribución de Edad", x = "Edad", fill = "Tratamiento") + theme_minimal()
+```
+En la figura anterior se representa la distribución de edad para el grupo tratado y no tratado, se observa que esta distribución es muy distinta para ambos grupos, lo que sugiere que los grupos no fueron seleccionados de manera aleatoria, posiblemente debido a un sesgo de selección.
+
+
+```{r}
+ggplot(jtrain3, aes(x = educ, fill = factor(train))) + geom_density(alpha = 0.5) + labs(title = "Distribución de educación", x = "Número de años escolarizados", fill = "Tratamiento") + theme_minimal()
+```
+
+En esta gráfica se analiza la distribución de los años de escolaridad para ambos grupos. Se observa una desproporción entre tratados y controles, probablemente porque los grupos más vulnerables tienden a tener menos educación, lo que a su vez aumenta su probabilidad de recibir asistencia o participar en el programa.
+
+
+```{r}
+ggplot(jtrain3, aes(x = train, fill = factor(black))) + geom_bar(alpha = 0.5) + labs(title = "Histograma de train por afroamericano", x = "Train", fill = "Afroamericano") + theme_minimal()
+```
+En esta figura se muestra que, aunque ser afroamericano en esa época se consideraba un factor de riesgo, la gran mayoría de los individuos del grupo tratado pertenecían a este grupo racial.
+
+
+
+```{r}
+ggplot(jtrain3, aes(x = train, fill = factor(married))) + geom_bar(alpha = 0.5) + labs(title = "Histograma de train por casados", x = "Train", fill = "Casados") + theme_minimal()
+
+```
+La gran mayoría de las personas que no participaron en el programa estaban casadas.Esto no significa que estar casado era un impedimento para entrar, sino esto se asocia a personas con una vida más estable y por lo tanto, menos vulnerables. Estos resultados refuerzan la evidencia de que los grupos tratado y de control no fueron seleccionados aleatoriamente, evidenciando la presencia de sesgo en la muestra.
+
+
+## Sesgo de selección $b_{ATE}$
+
+La diferencia media se puede obtener como $DIM=ATE+b_{ATE}$. Donde ATE es el efecto causal real que se desae estimar y $b_{ATE}$ es el sesgo que surge debido a que los grupos tratado y de control no son comparables. DIM es un valor muy grande en módulo y negativo. Asumiendo que el programa realmente fuese de ayuda ($ATE>0$), cabe esperar que $b_{ATE}$ sea también muy grande en módulo y negativa. Esto lleva a que el grupo de control tiene demasiados ingresos comparado con los tratados. Esto refleja el sesgo de selección presente en la muestra y explica por qué la diferencia de medias simple no proporciona una estimación confiable del efecto del programa.
+
+
+## Sesgos $b_{ATT}$ y $b_{ATU}$
+
+El sesgo de ATT mide el efecto del programa solo para aquellos que han participado, $DIM=ATU+b_{ATU}$. El sesgo viene dado por $b_{ATT}=E[Y_0|D=1]-E[Y_0|D=0]$, dado que el grupo $D=0$ es más rico, educado y en general, menos características de exclusión, $E[Y_0|D=0]$ debe ser muy alto. Por el contrario, $E[Y_0|D=1]$ debe ser bajo, por lo que $b_{ATT}$ debe ser en módulo muy grande y muy negativo.
+
+
+El sesgo de ATU mide qué le habría pasado a la gente de $D=0$ a entrar al programa, el sesgo es $b_{ATU}=E[Y_1|T=1]-E[Y_1|T=0]$. En este caso se esperaría que las personas con más oportuidades ($D=0$) le saquen más provecho que grupos con más dificultades ($D=1$), por lo que se espera que $b_{ATU}<0$.
+
+
+# Recuperar el efecto causal
+
+## Regresión con controles
+
+
+- Confusores (X): `age`,`educ`,`black`,`hisp`,`re74`,`re75`. Estas variables afectan tanto a la probabilidad de entrar al programa `train` como a los ingresos `re78`.
+- Tratamiento (D): `train`
+- Resultado (Y): `re78`
+
+
+
+
+## Selección muestral
+
+```{r}
+modelo1 <- lm(re78 ~train , data = jtrain3)
+summary(modelo1)
+```
+Se observa una clara dependencia entre `re78` y `train`, aunque tiene un $R^2$ realmente bajo, por lo que el modelo no es capaz de capturar la varianza de los datos. Se va a añadir más variables para explicar el efecto:
+
+```{r}
+modelo<-lm( re78 ~ train + educ + black + married + re74 + re75 + agesq + trre75, 
+    data = jtrain3)
+summary(modelo)
+```
+Para el ajuste lineal, se han seleccionado las covariables, excluyendo aquellas variables de 1978 para estudiar la interferencia causal.
+
+El modelo creado es capaz de explicar el $58,72%$ de la varianza. El coeficiente para train es ahora de 2.18 con un p-valor bajo, esto indica que el programa tiene un efecto positivo sobre los ingresos. Se observa que la pendiente de `trre75`es negativo (-0.69), esto sugiere que el programa es más efectivo para aquellas personas que ganaban menos dinero antes.
+
+
+A continuación, se va a utilizar la técnica de trimming que consiste en eliminar a las personas del grupo de control que no pertenecen en nada a las del grupo de tratamiento. Se ha decidido estimar el Propensity Score (PS) utilizando un modelo logit. Este procedimiento facilita identificar correctamente las unidades comparables y mejora el balance entre los grupos, incrementando la credibilidad de la estimación causal.
+
+```{r}
+modelo_ps <- glm(train ~ educ + black + hisp + age + married + re74 + re75 + agesq, family = binomial, data = jtrain3)
+ps<-(predict(modelo_ps, type = "response"))
+jtrain3$pscore <- log(ps/(1-ps+1e-6))
+```
+
+
+```{r}
+ggplot(jtrain3, aes(x = pscore, fill = factor(train))) +
+  geom_density(alpha = 0.5)  +
+  labs(title = "Distribución del logit del Propensity Score",
+       x = "logit(PS)", fill = "Tratamiento")
+```
+En esta gráfica se representa el logit de PS, se muestra claramente el comportamiento de los distintos grupos, el objetivo ahora es encontrar el rango de los tratados:
+
+
+
+```{r}
+min_ps_tratados <- quantile(jtrain3$pscore[jtrain3$train == 1], 0.05)
+max_ps_tratados <- quantile(jtrain3$pscore[jtrain3$train == 1], 0.95)
+
+jtrain3_trimmed <- jtrain3 %>%filter(pscore >= min_ps_tratados & pscore <= max_ps_tratados)
+
+cat("Tamaño original:", nrow(jtrain3), "\nTamaño tras el trimming:", nrow(jtrain3_trimmed))
+```
+Con el objetivo de garantizar un solapamiento adecuado entre el grupo tratado y de control, se impone trimming utilizando la distribución de logit del PS. Se excluyen las observaciones que se sitúan en las colas de la distribución del grupo tratado, conservando únicamente aquellas comprendidas entre los percentiles 5 y 95. Esta decisión permite mejorar el balance entre las covariables. Se observa que de las 2675 el tamaño tras el trimming es de 332, lo que reduce drásticamente el tamaño de observaciones.
+
+
+```{r}
+ggplot(jtrain3_trimmed, aes(x = pscore, fill = factor(train))) +
+  geom_density(alpha = 0.4) +
+  labs(title = "Después del trimming", x = "logit(PS)",fill = "Tratamiento")
+```
+
+```{r}
+DIM_trim<-mean(jtrain3_trimmed$re78[jtrain3_trimmed$train == 1]) - mean(jtrain3_trimmed$re78[jtrain3_trimmed$train == 0])
+
+jtrain3_trimmed %>% group_by(train) %>% summarise(n = n(),mean_age = mean(age),mean_educ = mean(educ),prop_married = sum(married)/n,prop_black = sum(black)/n,prop_hisp = sum(hisp)/n,mean_re78 = mean(re78))
+```
+
+En cuanto a los resultados obtenidos se observa que el $DIM$ es `r DIM_trim`, se observa que se ha reducido considerablemente, aunque sigue siendo negativo este tiene un valor muy pequeño en módulo. También se observa una proporción más pareja entre las características de ambos grupos.
+
+```{r}
+
+# Regresión final sobre la submuestra balanceada
+modelo_final_robusto <- lm(re78 ~ train + educ + black + married + re74 + re75 + agesq + trre75, 
+                           data = jtrain3_trimmed)
+
+summary(modelo_final_robusto)
+```
+En cuanto al modelo tras aplicar trimming, se observa que ha reducido el valor de $R^2$ debido a la gran cantidad de observaciones eliminadas. También se observa que la pendiente de train ha aumentado, obteniendo un valor de 2.30.
+
+
+# Evaluar los supuestos necesarios para la identificación causal
+
+## ¿Se satisface el CIA con las variables disponibles?
+
+Dado que la población seleccionada para el tratamiento no es aleatoria en comparación con el grupo de no tratados, y que las covaraibles influyen tanto en la probabilidad de recibir el tratamiento como en los resultados, no se puede afirmar que el supeusto de independencia condicional (CIA) se cumpla. Sin embargo, considerando el procedimiento de trimming que mejora el balance entre los grupos reduciendo el sesgo de selección ,es razonable asumir su validez de manera aproximada.
+
+## ¿Se satisface SUTVA?
+
+Dado que el tratamiento se realiza de manera individual y no hay interacción directa entre los participantes, se puede asumir que no hay interferencia y por lo tanto, se puede asumir que se satisface SUTVA.
+
+## ¿Existe solapamiento?
+
+Observando la figura de la distribución de PS, se aprecia que las distribuciones entre tratados y no tratados se solapan de manera local, únicamente en cierta región. Tras realizar el trimming, este solapamiento es más notable, observando que el tamaño de las muestras son muy similares (67 frente a 165). Por lo que se puede afirmar que hay un solapamiento en la submuestra seleccionada.
+
+
+## ¿Qué supuestos son más creíbles?
+
+Entre los supuestos, el más creíble es el de solapamiento y SUTVA. El supuesto de no interferencia es factible dado que el tratamiento y el resultado están definidos a nivel individual. Además, tras estudiar la distribución de logit(PS) se observa un solapamiento sustancial entre los dos grupos de tratado y control, tras hacer el trimming. Por el contrario, el supuesto de CIA no se puede contrastar y puede estar comprometido por no observables que afecten a la participación del programa y a los resultados.
+
+Por lo tanto, la validez de CIA depende de la credibilidad de los resultados, mientras que SUTVA y solapamiento se pueden considerar que se satisfacen.
